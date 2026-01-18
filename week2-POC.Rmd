@@ -1,0 +1,164 @@
+---
+title: "week2-POC"
+author: "J E Jeevankumar"
+date: "2026-01-18"
+output: html_document
+---
+
+# 1. Create data frame "dfCountries", load countries population file in it.
+```{r}
+dfCountries <- read.csv("Countries Population.csv")
+head(dfCountries)
+nrow(dfCountries)
+# deleting NA column
+sum(is.na(dfCountries$X))
+sum(is.na(dfCountries$X.1))
+dfCountries$X <- NULL
+dfCountries$X.1 <- NULL
+```
+
+# 2. Sort countries according to their population in ascending and descending order
+# acsending
+```{r}
+library(dplyr)
+sorted_asc <- arrange(dfCountries, dfCountries$Total.Population.2017)
+head(sorted_asc)
+
+sorted_desc <- arrange(dfCountries, desc(dfCountries$Total.Population.2017))
+head(sorted_desc)
+```
+
+# 3. A vector of countries with population more than 10000000
+```{r}
+countries_above_10M <- filter(dfCountries, dfCountries$Total.Population.2017 > 10000000)
+countries_above_10M$Country.Name
+length(countries_above_10M$Country.Name)
+```
+
+# 4. Create a dataframe "dfBigAndSmall" that has countries with population greater than 10M and less than 2M.
+```{r}
+dfBigAndSmall <- filter(dfCountries,dfCountries$Total.Population.2017 > 10000000 | dfCountries$Total.Population.2017 < 2000000)
+length(dfBigAndSmall)
+#verification by finding >2m and <10M -> 0 rows
+filter(dfBigAndSmall, dfBigAndSmall$Total.Population.2017 < 10000000 & dfBigAndSmall$Total.Population.2017 > 2000000)
+```
+
+# 5. Create levels of income group from dataset "Countries region mapping" levels: Low, Lower mid, Upper mid, High
+```{r}
+library(readxl)
+dfCountriesRegionMapping <- read_excel("Countries Region Mapping.xlsx")
+head(dfCountriesRegionMapping)
+
+distinct(dfCountriesRegionMapping, dfCountriesRegionMapping$IncomeGroup)
+renameIncomeGroup <- function(incomeClass) {
+  if (incomeClass == "High income")
+    return("High")
+  if (incomeClass == "Low income")
+    return("Low")
+  if (incomeClass == "Lower middle income")
+    return("Lower Mid")
+  if (incomeClass == "Upper middle income")
+    return("Upper Mid")
+  
+}
+
+result <- sapply(dfCountriesRegionMapping$IncomeGroup, FUN=renameIncomeGroup)
+dfCountriesRegionMapping$IncomeGroup <- result
+dfCountriesRegionMapping
+```
+
+# 6. Merge the 3 datasets attached into 1 dataframe : "dfCountryMaster"
+```{r}
+dfCountriesIndicators <- read.csv("Countries Indicators.csv")
+nrow(dfCountriesIndicators)
+sum(is.na(dfCountriesIndicators$X))
+sum(is.na(dfCountriesIndicators$X.1))
+dfCountriesIndicators$X <- NULL
+dfCountriesIndicators$X.1 <- NULL
+
+dfCountryMaster_temp <- full_join(dfCountriesRegionMapping, dfCountriesIndicators, by="Country.Code")
+dfCountryMaster <- full_join(dfCountryMaster_temp, dfCountries, by="Country.Code")
+head(dfCountryMaster)
+nrow(dfCountryMaster)
+```
+
+# 7. Summarize dfCountryMaster countries by region.
+```{r}
+summarise_by_region <- dfCountryMaster %>% group_by(Region) %>% summarise(country_count=n_distinct(Country.Name))
+print(head(summarise_by_region))
+nrow(summarise_by_region)
+```
+
+# 8. Summarize dfCountryMaster countries by region and income group.
+```{r}
+summarise_by_region_and_IncomeGroup <- dfCountryMaster %>% group_by(Region, IncomeGroup) %>% summarise(country_count = n_distinct(Country.Name)) 
+print(head(summarise_by_region_and_IncomeGroup))
+nrow(summarise_by_region_and_IncomeGroup)
+```
+
+# 9. Summarize dfCountryMaster countries by region. Result to have the following columns in it.
+1. Number of countries.
+2. Total population in millions.
+3. Average of GDP per capita
+4. Countries with low income.
+5. Median GDP per capita
+6. minimum and maximum mortality rate under 5.
+
+```{r}
+dfCountryMaster$GDP.per.capita.2017 <- gsub(",", "", dfCountryMaster$GDP.per.capita.2017)
+dfCountryMaster$GDP.per.capita.2017 <- sapply(dfCountryMaster$GDP.per.capita.2017, FUN = as.numeric)
+
+summarize_region <- dfCountryMaster %>% group_by(Region) %>% summarise(
+  ncountries=n_distinct(Country.Name), 
+  totalPopulation=sum(Total.Population.2017, na.rm = TRUE), 
+  avgGDPperCapita=mean(GDP.per.capita.2017, na.rm=TRUE), 
+  lowIncomeCountries = sum(IncomeGroup == "Low", na.rm = TRUE),
+  medianGDP.perCapita =  median(GDP.per.capita.2017, na.rm=TRUE), 
+  min.mortalityRate = min(Under.5.Mortality.Rate.2017, na.rm = TRUE), 
+  max.MortalityRate=max(Under.5.Mortality.Rate.2017, na.rm = TRUE)
+  )
+
+print(summarize_region)
+```
+
+# 10. Write the above result in csv.
+```{r}
+write.csv(summarize_region, "summary.csv")
+```
+
+# 11. Histogram of gdp per capita
+```{r}
+library(ggplot2)
+library(ggthemes)
+pl <- ggplot(dfCountryMaster, aes(x=GDP.per.capita.2017))
+pl2 <- pl + xlab("GDP per Capita for 2017") + ggtitle("count v/s GDP per capita 2017")
+pl2 + geom_histogram(binwidth = 500, color="red", fill="pink", alpha=0.4)
+```
+
+# 12. Plot of income group by region.
+```{r}
+tbl <- table(dfCountryMaster$Region, dfCountryMaster$IncomeGroup)
+mosaicplot(tbl, main="Mortality Under 5 by Region", color=TRUE, las=2, xlab="Region", ylab="Income Group")
+```
+
+# 13. Plot of mortality rate under 5 by region
+```{r}
+pl <- ggplot(dfCountryMaster, aes(y=Under.5.Mortality.Rate.2017, x=Region))
+pl2 <- pl + ylab("Under 5 Mortality rate for 2017") + xlab("Region") + ggtitle("Region v/s Under 5 mortality rate")
+pl2 + geom_boxplot() + theme_bw()
+```
+
+# 14. Scatter plot of mortality rate under 5 against GDP per capita.
+```{r}
+pl <- ggplot(dfCountryMaster, aes(x=Under.5.Mortality.Rate.2017, y=GDP.per.capita.2017))
+pl2 <- pl + geom_point() + xlab("Mortality rate under 5") + ylab("GDP per capita") + ggtitle("Mortality rate under 5 v/s GDP per capita")
+pl2
+```
+
+# 15. Plot of mortality rate under 5 against GDP and region.
+```{r}
+pl <- ggplot(dfCountryMaster, aes(x=Under.5.Mortality.Rate.2017, y=GDP.per.capita.2017))
+pl2 <- pl + geom_point(aes(color=factor(Region)))+xlab("Mortality rate under 5") + ylab("GDP per capita") + ggtitle("Mortality rate under 5 v/s GDP per capita")
+pl3 <- pl2 + coord_cartesian(x=c(0, 100))
+pl3
+```
